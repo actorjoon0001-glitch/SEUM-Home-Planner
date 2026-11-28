@@ -305,6 +305,57 @@ async function addCurrentAsShowroom() {
     renderDash();
   } catch (e) { alert('추가 실패: ' + (e.message || e)); }
 }
+// ---------------------------------------------------------------------------
+// 전시장 도면 — 모델 찾기 (시리즈 바로가기 + 모델명 검색)
+// ---------------------------------------------------------------------------
+const SERIES = ['STAY 시리즈', 'FOREST 시리즈', 'CUBE 시리즈', '기타 모델'];
+function seriesOf(code) {
+  const c = String(code || '').toUpperCase().replace(/\s+/g, '');
+  return c.startsWith('STAY') ? SERIES[0] : c.startsWith('FOREST') ? SERIES[1] : c.startsWith('CUBE') ? SERIES[2] : SERIES[3];
+}
+const findKey = (t) => String(t || '').toUpperCase().replace(/[\s\-_.·()]/g, '');
+let _dashQ = '';
+function dashFinder(series, hasRooms) {
+  const bar = document.createElement('div'); bar.className = 'dash-find';
+  bar.innerHTML = `<label class="df-search"><span>🔍</span><input type="search" id="dash-q" placeholder="모델명 검색 (예: STAY20, FOREST10-W, 쉼터)" autocomplete="off"></label>
+    <div class="df-chips">${series.map(([r, n]) => `<button type="button" class="df-chip" data-go="sg-${esc(r.split(' ')[0])}">${esc(r.replace(' 시리즈', ''))}<small>${n}</small></button>`).join('')}${hasRooms ? '<button type="button" class="df-chip df-room" data-go="sg-showrooms">🏢 전시장별</button>' : ''}</div>
+    <p class="df-none hidden"></p>`;
+  const q = bar.querySelector('#dash-q'); q.value = _dashQ;
+  q.addEventListener('input', () => { _dashQ = q.value; applyDashFind(); });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { q.value = ''; _dashQ = ''; applyDashFind(); }
+    if (e.key === 'Enter') { const c = document.querySelector('#dash-grid .dash-card:not(.df-hide)'); if (c && _dashQ.trim()) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  });
+  bar.querySelectorAll('.df-chip').forEach((b) => b.addEventListener('click', () => {
+    const t = document.getElementById(b.dataset.go); if (!t) return;
+    bar.querySelectorAll('.df-chip').forEach((x) => x.classList.toggle('on', x === b));
+    t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  return bar;
+}
+function applyDashFind() {
+  const grid = document.getElementById('dash-grid'); if (!grid) return;
+  const q = findKey(_dashQ);
+  let total = 0;
+  for (const sec of grid.querySelectorAll('.showroom-group')) {
+    let n = 0;
+    for (const c of sec.querySelectorAll('.dash-card')) {
+      const show = !q || ((c.dataset.q || '').includes(q) && !c.dataset.dup);
+      c.classList.toggle('df-hide', !show); if (show) n++;
+    }
+    sec.classList.toggle('hidden', !!q && n === 0);
+    const cnt = sec.querySelector('.sg-count'); if (cnt) cnt.textContent = q ? `${n}개 찾음` : `${sec.querySelectorAll('.dash-card').length}개 모델`;
+    total += n;
+  }
+  for (const b of grid.querySelectorAll('.df-chip:not(.df-room)')) {
+    const sec = document.getElementById(b.dataset.go);
+    const n = sec ? sec.querySelectorAll('.dash-card:not(.df-hide)').length : 0;
+    b.querySelector('small').textContent = n; b.disabled = !!q && n === 0;
+  }
+  const room = grid.querySelector('.df-room'); if (room) room.disabled = !!q && !grid.querySelector('.showroom-group:not(.series-group):not(.hidden)');
+  const none = grid.querySelector('.df-none');
+  if (none) { none.classList.toggle('hidden', !q || total > 0); none.textContent = `'${_dashQ.trim()}' 에 맞는 모델이 없어요. 모델명 일부(예: STAY20, 10-W)로 찾아보세요.`; }
+}
 async function renderDash() {
   const grid = document.getElementById('dash-grid');
   const title = document.getElementById('dash-title');
@@ -393,7 +444,7 @@ async function renderDash() {
       }
       const rooms = catRooms.length ? catRooms : [legacy(overrides[t.id] != null ? overrides[t.id] : t.showroom)];
       for (const sr of rooms) items.push({
-        title: t.title, showroom: sr, data: d, photo: t.photo, code: t.code, codeNote: t.codeNote, tid: t.id,
+        title: t.title, showroom: sr, rooms, data: d, photo: t.photo, code: t.code, codeNote: t.codeNote, tid: t.id,
         fromCatalog: catRooms.length > 0,
         apply: (room) => setBuiltinShowroom(t.id, room),
         // 전시장 도면은 완성된 집 모습으로 — 외장재·지붕을 켠 채로 열기
@@ -414,7 +465,7 @@ async function renderDash() {
     }
     // '서울마곡지사'는 카탈로그에 전체 도면을 몰아 넣은 곳이라 다른 전시장과 겹침 → '전체 모델'로 바꿔 모델마다 한 장씩
     //   같은 모델명(code)의 도면이 여러 개면 실물(블렌더) 모델 > 전시장 꼬리표 없는 도면 > 먼저 나온 도면 하나만
-    const ALL_ROOM = '전체 모델', DUP_ROOM = '서울마곡지사';
+    const DUP_ROOM = '서울마곡지사';
     {
       const pickOf = new Map();
       const score = (it) => (it.data && it.data.model3d ? 2 : 0) + (it.codeNote ? 0 : 1);
@@ -429,7 +480,9 @@ async function renderDash() {
         if (items[i].code) items.splice(i, 1);           // 카탈로그 모델 → '전체 모델'에 한 장
         else items[i] = { ...items[i], showroom: '기타' };   // 예전 기본 도면은 기타로
       }
-      const all = [...pickOf.values()].map((it) => ({ ...it, showroom: ALL_ROOM }));
+      // 모델 찾기: 전체 모델을 STAY / FOREST / CUBE 시리즈로 나눔 (모델명 순)
+      const nat = (a, b) => String(a.code).localeCompare(String(b.code), 'en', { numeric: true });
+      const all = [...pickOf.values()].sort(nat).map((it) => ({ ...it, showroom: seriesOf(it.code), series: true }));
       items.unshift(...all);
     }
     // 전시장별 그룹핑 — 카드가 있는 전시장 + 사용자가 만든 빈 전시장까지 모두 노출
@@ -440,23 +493,35 @@ async function renderDash() {
     for (const k of (cat && cat.order) || []) { if (!(k in groups) && k !== DUP_ROOM) groups[k] = []; }   // 카탈로그 전시장은 비어도 표시
     // 순서: 전체 모델 → 카탈로그 전시장(카탈로그 표시 순서) → 그 밖의 이름(가나다) → 기타
     const catOrder = (cat && cat.order) || [];
-    const roomRank = (k) => { if (k === ALL_ROOM) return -1; const i = catOrder.indexOf(k); return i >= 0 ? i : (k === '기타' ? 1e6 : 1e3); };
+    const roomRank = (k) => { const si = SERIES.indexOf(k); if (si >= 0) return si - 100; const i = catOrder.indexOf(k); return i >= 0 ? i : (k === '기타' ? 1e6 : 1e3); };
     const dropInto = async (room) => {
       const it = _dragTpl; if (!it || !admin) return;
       const target = room === '기타' ? '' : room;
       await doMove(it.apply, target, it.showroom);
     };
-    for (const room of Object.keys(groups).sort((a, b) => roomRank(a) - roomRank(b) || a.localeCompare(b, 'ko'))) {
+    const rooms = Object.keys(groups).sort((a, b) => roomRank(a) - roomRank(b) || a.localeCompare(b, 'ko'));
+    grid.appendChild(dashFinder(rooms.filter((r) => SERIES.includes(r)).map((r) => [r, groups[r].length]), rooms.some((r) => !SERIES.includes(r))));
+    for (const room of rooms) {
+      const isSeries = SERIES.includes(room);
       const sec = document.createElement('section');
-      sec.className = 'showroom-group'; sec.dataset.room = room;
-      sec.innerHTML = `<h3 class="dash-group">🏢 ${esc(room)}${admin ? ' <small class="sg-drop">여기로 도면을 끌어다 놓기</small>' : ''}</h3>`;
+      sec.className = 'showroom-group' + (isSeries ? ' series-group' : ''); sec.dataset.room = room;
+      sec.id = isSeries ? 'sg-' + room.split(' ')[0] : (sec.id || '');
+      sec.innerHTML = isSeries
+        ? `<h3 class="dash-group">🏠 ${esc(room)} <small class="sg-count">${groups[room].length}개 모델</small></h3>`
+        : `<h3 class="dash-group">🏢 ${esc(room)}${admin ? ' <small class="sg-drop">여기로 도면을 끌어다 놓기</small>' : ''}</h3>`;
+      if (!isSeries && !grid.querySelector('.showroom-group:not(.series-group)')) sec.id = 'sg-showrooms';
       const cards = document.createElement('div'); cards.className = 'sg-cards';
       if (!groups[room].length) cards.innerHTML = `<p class="dash-empty" style="grid-column:1/-1">이 전시장은 비어 있어요. ${admin ? '카드를 여기로 <b>드래그</b>해 옮기세요.' : ''}</p>`;
       for (const it of groups[room]) {
-        const card = projectCard(it.title, it.data, `🏢 ${room}`, it.open, it.del, {
+        // 시리즈 카드엔 실제 전시된 전시장 (카탈로그 전체 묶음인 서울마곡지사는 빼고)
+        const where = isSeries ? ((it.rooms || []).filter((r) => r && r !== DUP_ROOM).join(' · ') || '전시장 미정') : room;
+        const card = projectCard(it.title, it.data, `🏢 ${where}`, it.open, it.del, {
           onMove: admin && !it.fromCatalog ? () => moveByPrompt(it.apply, it.showroom) : null,   // 카탈로그 연동 도면은 카탈로그에서 전시장 관리
           photo: it.photo, code: it.code, codeNote: it.codeNote, video: it.tid ? videoOf(it.tid) : null, pano: it.code && !it.codeNote ? panosOf(it.code) : null,
         });
+        // 검색용 — 모델명·이름·꼬리표 (띄어쓰기·하이픈 무시). 전시장 그룹의 카탈로그 모델은 시리즈와 겹치므로 검색 땐 숨김
+        card.dataset.q = findKey([it.code, it.title, it.codeNote].filter(Boolean).join(' '));
+        if (!isSeries && it.code) card.dataset.dup = '1';
         if (admin && it.fromCatalog) card.title = '전시장은 온라인 카탈로그 기준 — 카탈로그 관리자에서 모델 전시장을 바꾸면 여기도 바뀌어요';
         if (admin && !it.fromCatalog) {
           card.draggable = true;
@@ -468,7 +533,7 @@ async function renderDash() {
         cards.appendChild(card);
       }
       sec.appendChild(cards);
-      if (admin) {
+      if (admin && !isSeries) {
         // dragover/dragenter 에서 preventDefault 를 항상 호출해야 drop 이 발생함(브라우저 규칙)
         sec.addEventListener('dragenter', (e) => { e.preventDefault(); if (_dragTpl) sec.classList.add('drop-hot'); });
         sec.addEventListener('dragover', (e) => { e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch { /* noop */ } if (_dragTpl) sec.classList.add('drop-hot'); });
@@ -477,6 +542,7 @@ async function renderDash() {
       }
       grid.appendChild(sec);
     }
+    applyDashFind();
   } else if (_dashView === 'shared') {
     title.textContent = '공유 프로젝트';
     sub.textContent = '영업팀이 공유한 도면입니다.';

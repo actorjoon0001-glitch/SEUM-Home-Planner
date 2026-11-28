@@ -780,3 +780,26 @@ body {
 .site-bar .sb-turn-v::-webkit-inner-spin-button, .site-bar .sb-turn-v::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .site-bar .sb-deg { font-size: 12px; color: #3a3f47; margin-right: 2px; }
 .site-bar .sb-turn { touch-action: none; user-select: none; }
+
+/* 전시장 도면 — 모델 찾기 (검색 + 시리즈 바로가기) */
+.dash-find { grid-column: 1 / -1; position: sticky; top: -34px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: -8px -4px 0; padding: 12px 4px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.dash-find .df-search { flex: 1 1 280px; max-width: 420px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.dash-find .df-search:focus-within { border-color: var(--seum-red); box-shadow: 0 0 0 3px rgba(200,16,46,.12); }
+.dash-find .df-search span { font-size: 14px; opacity: .7; }
+.dash-find .df-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-family: inherit; font-size: 14.5px; color: var(--ink); }
+.dash-find .df-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dash-find .df-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; background: #fff; font-family: inherit; font-size: 13.5px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.dash-find .df-chip small { font-size: 11.5px; font-weight: 700; color: var(--muted); background: #f1f3f6; border-radius: 9px; padding: 1px 7px; }
+.dash-find .df-chip:hover, .dash-find .df-chip.on { border-color: var(--seum-red); color: var(--seum-red); }
+.dash-find .df-chip.on small { background: #fdeaec; color: var(--seum-red); }
+.dash-find .df-chip:disabled { opacity: .4; cursor: default; border-color: var(--line); color: var(--muted); }
+.dash-find .df-none { flex-basis: 100%; margin: 4px 2px 0; font-size: 13.5px; color: var(--muted); }
+.showroom-group { scroll-margin-top: 70px; }
+.showroom-group .sg-count { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.dash-card.df-hide { display: none; }
+@media (max-width: 640px) {
+  .dash-find { top: -16px; gap: 8px; }
+  .dash-find .df-search { max-width: none; flex-basis: 100%; }
+  .dash-find .df-chip { height: 32px; padding: 0 11px; font-size: 12.5px; }
+}
+.showroom-group.hidden, .dash-find .df-none.hidden { display: none; }

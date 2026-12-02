@@ -803,3 +803,20 @@ body {
   .dash-find .df-chip { height: 32px; padding: 0 11px; font-size: 12.5px; }
 }
 .showroom-group.hidden, .dash-find .df-none.hidden { display: none; }
+
+/* 마감재 패널 — 자재 분류 바로가기 + 자재 리스트 */
+.fin-cats { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -2px 10px; padding: 8px 2px; background: #fff; border-bottom: 1px solid var(--line); }
+.fin-cats:empty { display: none; }
+.fc-chip { height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 14px; background: #fff; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.fc-chip:hover, .fc-chip.on { border-color: var(--seum-red); color: var(--seum-red); background: #fff5f6; }
+.fl-sec { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.fl-h { font-size: 13.5px; font-weight: 800; color: var(--ink); margin-bottom: 6px; }
+.fl-sw .sw:disabled { opacity: .35; cursor: default; }
+.cl-note { margin: 10px 0 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.cl-list { display: flex; flex-direction: column; gap: 6px; }
+.cl-row { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.cl-row img, .cl-row .cl-ph { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 6px; object-fit: cover; background: #f1f3f6; display: grid; place-items: center; font-size: 18px; }
+.cl-row .cl-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cl-row .cl-t b { font-size: 12.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-row .cl-t small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-row .cl-p { font-size: 11.5px; font-weight: 700; color: #c8102e; white-space: nowrap; }

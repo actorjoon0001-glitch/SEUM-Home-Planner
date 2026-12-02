@@ -13,7 +13,7 @@ import { initAiChat } from './aichat.js';
 import { initFacePaint } from './facepaint.js';
 import { openPhotoRender } from './photoRender.js';
 import { loadPanos, panosOf, openPano, panoRooms } from './pano.js';
-import { loadCatalogMaterials, catalogMaterials, catalogPick, catalogLabel } from './catalogMats.js';
+import { loadCatalogMaterials, catalogMaterials, catalogPick, catalogLabel, catalogSections } from './catalogMats.js';
 import { loadCatalogShowrooms, LEGACY_ROOM } from './catalog.js';
 import { fetchSite } from './siteMap.js';
 import { rotateRoomsInDesign, syncOutlineToRooms } from './roomops.js';
@@ -1526,6 +1526,7 @@ function buildFinish() {
   let query = '';
   let roofTarget = 'all';   // 지붕 적용 대상: 'all'(전체 공통) 또는 외곽선 경로(건물) index
   wrap.innerHTML = `
+    <div class="fin-cats" id="fin-cats"></div>
     <div id="fin-product" class="hidden"></div>
     <div id="fin-generic">
     <div class="fin-search"><input id="fin-q" type="text" placeholder="🔍 마감재 검색 (예: 벽돌, 목재)"></div>
@@ -1544,7 +1545,7 @@ function buildFinish() {
     <div class="tool-group-label" style="margin-top:12px">2색·부분 시공 (면·띠 색 지정)</div>
     <p class="panel-sub small" style="margin-top:2px;margin-bottom:6px">벽마다 다른 색·재질, 또는 한 벽에 색 2개(포인트 띠)를 넣을 때.</p>
     <div id="fin-2color-panel"></div>
-    <div class="tool-group-label" style="margin-top:14px">지붕</div>
+    <div class="tool-group-label" style="margin-top:14px" id="fin-roof-h">지붕</div>
     <div id="fin-roof-target" class="seg hidden" style="flex-wrap:wrap;margin-bottom:8px"></div>
     <div class="mat-grid" id="fin-roof"></div>
     <div class="tool-group-label" style="margin-top:12px">용마루 방향</div>
@@ -1565,7 +1566,8 @@ function buildFinish() {
       <div class="swatches" id="fin-gable-sw"></div>
     </div>
     <p class="panel-sub small" style="margin-top:12px">재질·색상을 고르면 3D에서 외관이 자동으로 켜집니다.</p>
-    </div>`;
+    </div>
+    <div id="fin-more"></div>`;
   const qi = wrap.querySelector('#fin-q');
   qi.oninput = () => { query = qi.value.trim(); renderCards(); };
   // 면별 외장재(2색·부분 시공) UI 를 이 패널 안(#fin-2color-panel)에 인라인으로 생성
@@ -1636,6 +1638,7 @@ function buildFinish() {
       prodEl.querySelectorAll('.po-var').forEach((b) => b.onclick = () => switchVariant(b.dataset.tid));
       const allBtn = prodEl.querySelector('#po-all');
       if (allBtn) allBtn.onclick = () => toggleFamilyView();
+      renderMore(true);
       return;
     }
     const match = (label) => !query || label.includes(query);
@@ -1754,6 +1757,77 @@ function buildFinish() {
       thEl.oninput = () => { if (thV) thV.textContent = `${thEl.value}mm`; };
       thEl.onchange = () => { writeRoof((r) => { r.thickness = +thEl.value; }); showRoof(); };
     }
+    renderMore(false);
+  }
+
+  // ── 자재 리스트: 분류별(외장재·지붕·데크·내장재·방·화장실·현관문·단열·난방) 섹션 + 위쪽 바로가기 ──
+  //   데크·방·화장실은 도면 바닥 색을 바로 바꾸고(실물 모델 제품은 블렌더 마감 그대로), 카탈로그 자재는 견적 참고용 목록
+  const FLOOR_SETS = {
+    deck: { types: ['deck', 'balcony', 'porch'], label: '데크 판재 색', colors: ['#7a5a43', '#5b4636', '#8a6a4f', '#b58b62', '#a7a39c', '#4a4a48'] },
+    room: { types: null, label: '방·거실 바닥(마루) 색', colors: ['#cfb087', '#d8c4a6', '#c9bfb1', '#e2dccf', '#b08a64', '#8a6a4f'] },
+    bath: { types: ['bath', 'utility'], label: '욕실 바닥 타일 색', colors: ['#d9dcdf', '#efece6', '#c9c3b8', '#8e8b87', '#5a5e63'] },
+  };
+  const NOT_ROOM = ['bath', 'utility', 'entrance', 'deck', 'balcony', 'porch'];
+  const roomsOf = (key, rooms) => rooms.filter((r) => FLOOR_SETS[key].types ? FLOOR_SETS[key].types.includes(r.type) : !NOT_ROOM.includes(r.type));
+  const won = (p) => { const t = String(p || '').trim(); if (!t || t === '0') return ''; return /^\d+$/.test(t) ? Number(t).toLocaleString('ko-KR') + '원' : t; };
+  const catList = (items) => `<div class="cl-list">${items.map((it) => `<div class="cl-row">
+      ${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy">` : '<span class="cl-ph">🧱</span>'}
+      <span class="cl-t"><b>${esc(it.name || '')}</b><small>${esc([it.code, it.spec].filter((x) => x && x !== '0').join(' · '))}</small></span>
+      ${won(it.price) ? `<span class="cl-p">${esc(won(it.price))}</span>` : ''}</div>`).join('')}</div>`;
+  function renderMore(prodOn) {
+    const d = store.design, more = wrap.querySelector('#fin-more'); if (!more) return;
+    const secs = catalogSections();
+    const sec = (re) => secs.filter((x) => re.test(x.title)).flatMap((x) => x.items);
+    const extSec = sec(/외장/);
+    const cat = {
+      roof: sec(/지붕/), deck: extSec.filter((it) => /데크/.test(it.name || '')), int: sec(/내장/),
+      room: sec(/^방$|^방\s|목문|중문/), bath: sec(/화장실|욕실/), door: sec(/방화문|현관/), etc: sec(/단열|난방/),
+    };
+    const q = query;
+    const qf = (items) => items.filter((it) => !q || `${it.name} ${it.code} ${it.spec}`.includes(q));
+    const floorBlock = (key) => {
+      if (prodOn) return '';
+      const rs = roomsOf(key, d.rooms || []);
+      const cur = rs.length ? (rs[0].floorColor || '') : '';
+      return `<div class="tool-group-label" style="margin-top:6px">${FLOOR_SETS[key].label} <small class="muted">${rs.length ? rs.length + '곳' : '도면에 없음'}</small></div>
+        <div class="swatches fl-sw" data-k="${key}">${FLOOR_SETS[key].colors.map((c) => `<button class="sw ${c === cur ? 'on' : ''}" style="background:${c}" data-c="${c}" ${rs.length ? '' : 'disabled'}></button>`).join('')}</div>`;
+    };
+    const block = (id, title, inner) => inner.trim() ? `<section class="fl-sec" id="fin-sec-${id}"><div class="fl-h">${title}</div>${inner}</section>` : '';
+    const listOr = (items, note) => { const f = qf(items); return f.length ? `<div class="cl-note">${note}</div>` + catList(f) : ''; };
+    more.innerHTML = [
+      block('deck', '🪵 데크', floorBlock('deck') + listOr(cat.deck, '카탈로그 데크 자재')),
+      block('int', '🧩 내장재', listOr(cat.int, '카탈로그 내장재 (견적 참고)')),
+      block('room', '🛏️ 방', floorBlock('room') + listOr(cat.room, '카탈로그 방문·중문 (견적 참고)')),
+      block('bath', '🚿 화장실', floorBlock('bath') + listOr(cat.bath, '카탈로그 욕실 타일 (견적 참고)')),
+      block('door', '🚪 현관문', listOr(cat.door, '카탈로그 단열방화문 (견적 참고)')),
+      block('etc', '🧱 단열·난방', listOr(cat.etc, '카탈로그 단열재·난방 (견적 참고)')),
+      block('roofcat', '🏠 지붕재 (카탈로그)', listOr(cat.roof, '카탈로그 지붕재 (견적 참고)')),
+    ].join('');
+    more.querySelectorAll('.fl-sw .sw').forEach((b) => b.onclick = () => {
+      const key = b.closest('.fl-sw').dataset.k;
+      store.commit((dd) => { for (const r of roomsOf(key, dd.rooms || [])) r.floorColor = b.dataset.c; });
+    });
+    // 바로가기 — 내용이 있는 분류만
+    const prodRow = (k) => prodOn && [...wrap.querySelectorAll('#fin-product .po-chip')].find((x) => x.dataset.k === k);
+    const targets = [
+      ['ext', '외장재', prodOn ? wrap.querySelector('#fin-product') : wrap.querySelector('#fin-cat') || wrap.querySelector('#fin-ext')],
+      ['roof', '지붕', prodOn ? (prodRow('roof') ? prodRow('roof').closest('.po-row').previousElementSibling : more.querySelector('#fin-sec-roofcat')) : wrap.querySelector('#fin-roof-h')],
+      ['deck', '데크', (prodRow('deck') && prodRow('deck').closest('.po-row').previousElementSibling) || more.querySelector('#fin-sec-deck')],
+      ['int', '내장재', more.querySelector('#fin-sec-int')],
+      ['room', '방', more.querySelector('#fin-sec-room')],
+      ['bath', '화장실', more.querySelector('#fin-sec-bath')],
+      ['door', '현관문', more.querySelector('#fin-sec-door')],
+      ['etc', '단열·난방', more.querySelector('#fin-sec-etc')],
+    ].filter((t) => t[2]);
+    const bar = wrap.querySelector('#fin-cats');
+    bar.innerHTML = targets.map(([k, l]) => `<button type="button" class="fc-chip" data-k="${k}">${l}</button>`).join('');
+    bar.querySelectorAll('.fc-chip').forEach((b) => b.onclick = () => {
+      const t = targets.find((x) => x[0] === b.dataset.k); if (!t) return;
+      bar.querySelectorAll('.fc-chip').forEach((x) => x.classList.toggle('on', x === b));
+      const sc = wrap.closest('.left-content') || wrap.parentElement;
+      const top = t[2].getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - bar.offsetHeight - 8;
+      sc.scrollTo({ top, behavior: 'smooth' });
+    });
   }
   renderCards();
   store.subscribe(renderCards);

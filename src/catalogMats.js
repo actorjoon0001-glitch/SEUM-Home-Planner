@@ -17,13 +17,14 @@ function tileWidthOf(it) {
   return 800;
 }
 
-let _mats = null, _loading = null;
+let _mats = null, _loading = null, _secs = [];
 export function loadCatalogMaterials(force) {
   if (_mats && !force) return Promise.resolve(_mats);
   if (_loading && !force) return _loading;
   _loading = catalogGet('catalog_materials?select=sections&id=eq.1')
     .then((rows) => {
       const secs = (rows && rows[0] && Array.isArray(rows[0].sections)) ? rows[0].sections : [];
+      _secs = secs.map((sc) => ({ title: String(sc.title || '').trim(), items: (sc.items || []).filter(Boolean) }));
       const ext = secs.find((s) => /외장/.test(s.title || '')) || { items: [] };
       _mats = (ext.items || [])
         .filter((it) => it && it.image && !isChart(it) && !NOT_TEXTURE.test(it.name || ''))
@@ -39,6 +40,8 @@ export function loadCatalogMaterials(force) {
   return _loading;
 }
 export function catalogMaterials() { return _mats || []; }
+// 카탈로그 자재 전체 분류(외장재·방화문·지붕재·내장재·방·화장실·단열재·난방 …) — 자재 리스트(견적 참고)용
+export function catalogSections() { return _secs; }
 // 선택 저장용 최소 정보 (도면에 함께 저장)
 export function catalogPick(it, scale = 1) {
   return { id: it.id, code: it.code, name: it.name, spec: it.spec, image: it.image, tileW: it.tileW, scale };
